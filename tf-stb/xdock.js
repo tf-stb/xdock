@@ -1,9 +1,9 @@
 //***************************//
 // XDock PRO - tf-stb.com
-// Dernière mise à jour le 09/11/2026
+// Dernière mise à jour le 27/11/2026
 // Copyright  ABBAS Hassan
 //***************************//
-$("footer>.text-muted.text-right").prepend("<small>XDock PRO Ver 5.28_09/11/2026- </small>");
+$("footer>.text-muted.text-right").prepend("<small>XDock PRO Ver 5.29_27/11/2026- </small>");
 
 if (window.location.pathname == "/") {
   $("h1").html("XDock PRO");
@@ -514,13 +514,14 @@ if (isEMTour) {
               <button class="dropdown-item" onclick="fill_empty_LS()"><span class="fal fa-file-alt docImage  mr-10"></span>  Remplir tous les "Nº LS" vides avec "X"</button>
               <button class="dropdown-item" onclick="updatePalettes()"><span class="fal fa-edit  mr-10"></span> Mettre à jour les notes des positions sélectionnées</button>
               <button class="dropdown-item" onclick="Presta_xDock_integration()"><span class="fal fa-plug  mr-10"></span> Lancer Presta-XDock intégration</button>
-
+              <button class="dropdown-item" onclick="removeSelectedPalettes()"><span class="fal fa-trash  mr-10"></span> Supprimer des palettes sélectionnées par commande</button>
               <hr>
               <button class="dropdown-item" onclick="check_all_sscc()"><span class="fal fa-barcode  mr-10"></span> Vérifier toutes les SSCC</button>
               <button class="dropdown-item" onclick="check_avance()"><span class="fal fa-calendar-alt  mr-10"></span> Vérifier l'avance</button>
               <hr>
               <button class="dropdown-item" onclick="palettes_summary()"><span class="fal fa-chart-bar  mr-10"></span> Résumé des palettes</button>
               <button class="dropdown-item" onclick="select_all_positions()"><span class="fal fa-check  mr-10"></span> Sélectionner tout les positions</button>
+              <button class="dropdown-item" onclick="checkPalettes()"><span class="fal fa-barcode  mr-10"></span> Sélectionner tout les palettes sans SSCC Ou colisage != PF</button>
               <hr>
                <div style="font-size: 12px; font-weight: bold; margin-left: 15px;" class="">Sortie de marchandises:</div>
               <button class="dropdown-item" onclick="Afficher_SM_attribue()"><span class="fal fa-link mr-10"></span>  Afficher SM attribué à ce camion</button> 
@@ -2237,4 +2238,162 @@ function readPositionInfo(doc) {
             run(idx);
         };
     })();
+}
+
+
+// check and remove palette presta 
+
+function checkPalettes() {
+  const table = document.querySelector('#table-WeTourLieferpositionen');
+  if (!table) {
+    alert('Table #table-WeTourLieferpositionen not found.');
+    return { noSsccCount: 0, colisageProblemCount: 0, checkedBoxesCount: 0 };
+  }
+
+  let noSsccCount = 0;
+  let colisageProblemCount = 0;
+  let checkedBoxesCount = 0;
+
+  const palletRows = table.querySelectorAll('table.xdock-tourlp-paletten-table tbody tr');
+
+  palletRows.forEach((row) => {
+    const cells = row.querySelectorAll(':scope > td');
+    if (cells.length < 14) return;
+
+    // Locate parent delivery row (tr[data-welpid]) to read PF ("Facteur de palette")
+    const subTableTr = row.closest('tr.palettenTableSelectorClass');
+    const parentRow = subTableTr ? subTableTr.previousElementSibling : null;
+    const pfText = parentRow?.querySelector('td.td-palettenfaktor')?.textContent?.trim() ?? '';
+    const pfValue = pfText !== '' ? Number(pfText.replace(',', '.')) : NaN;
+
+    // Column index 4 is "Colis chargés"
+    const colisText = cells[4]?.textContent?.trim() ?? '';
+    const colisValue = colisText !== '' ? Number(colisText.replace(',', '.')) : NaN;
+
+    // SSCC cell is the td containing min-width: 215px (index 12 in the sample table)
+    const ssccCell =
+      row.querySelector('td[style*="min-width: 215px"], td[style*="min-width:215px"]') || cells[12];
+    const hasSsccImg = Boolean(ssccCell?.querySelector('img[id^="barcodeimg_"], img[alt]'));
+    const hasSsccLink = Boolean(ssccCell?.querySelector('a[href*="searchTerm="]'));
+    const ssccText = ssccCell?.textContent?.trim() ?? '';
+    const hasSscc = hasSsccImg || hasSsccLink || ssccText.length > 0;
+
+    const colisMatchesPf =
+      !Number.isNaN(colisValue) && !Number.isNaN(pfValue) && colisValue === pfValue;
+
+    const hasColisageProblem = !colisMatchesPf;
+    const hasNoSscc = !hasSscc;
+
+    if (hasColisageProblem) {
+      colisageProblemCount++;
+    }
+    if (hasNoSscc) {
+      noSsccCount++;
+    }
+
+    if (hasColisageProblem || hasNoSscc) {
+      const checkbox = row.querySelector('input.palettenToDelete[type="checkbox"]');
+      if (checkbox) {
+        if (!checkbox.checked) {
+          // Native click toggles .checked and fires native + jQuery click/change handlers
+          checkbox.click();
+        }
+
+        // Fallback if a custom handler prevented default toggle on .click()
+        if (!checkbox.checked) {
+          checkbox.checked = true;
+          checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+          if (window.jQuery) {
+            window.jQuery(checkbox).trigger('change');
+          }
+        }
+
+        if (checkbox.checked) {
+          checkedBoxesCount++;
+        }
+      }
+    }
+  });
+
+  alert(
+    `Palettes sans SSCC: ${noSsccCount}\n` +
+    `Palettes avec Colis chargés != PF: ${colisageProblemCount}\n` +
+    `Toutes les cases sont cochées: ${checkedBoxesCount}`
+  );
+
+  return {
+    noSsccCount,
+    colisageProblemCount,
+    checkedBoxesCount
+  };
+}
+
+
+async function removeSelectedPalettes() {
+  const table = document.querySelector('#table-WeTourLieferpositionen');
+  if (!table) {
+    alert('Table #table-WeTourLieferpositionen not found.');
+    return { removedIds: [], status: null };
+  }
+
+  const checkedBoxes = Array.from(
+    table.querySelectorAll('input.palettenToDelete.larger-checkbox[type="checkbox"]:checked')
+  );
+
+  const paletteIds = checkedBoxes
+    .map((cb) => cb.value?.trim())
+    .filter((val) => Boolean(val));
+
+  if (paletteIds.length === 0) {
+    alert('No checked pallets found to remove.');
+    return { removedIds: [], status: null };
+  }
+
+  // Extract weTourId from current page URL if present, otherwise use 2139999
+  const currentParams = new URLSearchParams(window.location.search);
+  const weTourId = document.querySelector('input[name="WeTourHeader.WeTourId"]').value;
+  const endpoint = `/Wareneingang/RemovePalettenFromWeTour?weTourId=${encodeURIComponent(weTourId)}`;
+
+  // Build form data: palettenToDelete[]=57275598&...
+  const params = new URLSearchParams();
+  paletteIds.forEach((id) => {
+    params.append('palettenToDelete[]', id);
+  });
+
+  // Include ASP.NET anti-forgery token if present in the page/form
+  const tokenInput =
+    document.querySelector('input[name="__RequestVerificationToken"]') ||
+    document.querySelector('#postform input[name="__RequestVerificationToken"]');
+  if (tokenInput?.value) {
+    params.append('__RequestVerificationToken', tokenInput.value);
+  }
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      'X-Requested-With': 'XMLHttpRequest'
+    },
+    body: params.toString()
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    alert(`Remove request failed (${response.status} ${response.statusText}).`);
+    return { removedIds: [], status: response.status, errorText };
+  }
+
+  // Remove deleted pallet rows from DOM if server returns success without full reload
+  checkedBoxes.forEach((cb) => {
+    const row = cb.closest('tr');
+    if (row) row.remove();
+  });
+
+  alert(`Removed ${paletteIds.length} palette(s): ${paletteIds.join(', ')}`);
+
+  return {
+    removedIds: paletteIds,
+    status: response.status
+  };
 }
