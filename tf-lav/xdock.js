@@ -1,8 +1,8 @@
 //***************************//
 // XDock PRO - STEF LAVAL
-// Dernière mise à jour le 31/08/2026
+// Dernière mise à jour le 14/12/2026
 //***************************//
-$("footer>.text-muted.text-right").prepend("<small>XDock PRO Ver 5.08_31/08/2026- </small>");
+$("footer>.text-muted.text-right").prepend("<small>XDock PRO Ver 5.09_14/12/2026- </small>");
 
 if (window.location.pathname == "/") {
   $("h1").html("XDock PRO");
