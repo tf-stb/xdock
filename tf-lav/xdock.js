@@ -264,15 +264,15 @@ const isEMTour = window.location.href.includes("Wareneingang/Tour") ? true : fal
 
 function task_manger() {
   let tourStatus = $(".tourStatus").html();
-  let tourID = window.location.href.split("TourId=")[1].substr(0, 8);
-  let iswetour = window.location.href.includes("Wareneingang") ? "True" : "False";
+  //let tourID = $("#tourid").val();
+  let iswetour = window.location.href.includes("Wareneingang") ? "true" : "false";
+  let tourID = window.location.href.includes("Wareneingang") ? $("input[name='WeTourHeader.WeTourId']").val() : $("input[name='waTourId']").val();
   let collaborateur = $("#mitarbeiterId").val();
   let working = false;
 
   let Block_btn_html = '<div class="p-2 m-auto "><button id="ha_block_task" class="btn btn-outline-danger">Bloquer la tâche</button></div>';
   let deblock_btn_html = '<div class="p-2 m-auto "><button id="ha_deblock_task" class="btn btn-outline-primary">Valider la tâche</button></div>';
 
-  // inject btns
   // inject btns
   switch (parseInt(tourStatus)) {
     case 80:
@@ -304,8 +304,8 @@ function task_manger() {
     $.post(
       "/Taskmanagement/TaskSperrenErzwingen",
       {
-        tourId: parseInt(tourID),
-        isWeTour: iswetour,
+        'tourId': parseInt(tourID),
+        'isWeTour': iswetour
       },
       function (data) {
         if (data === true) {
@@ -314,7 +314,7 @@ function task_manger() {
             window.location.reload();
           });
         } else {
-          toastr.error(`Erreur "${data}", <br> Une erreur est survenue lors du blocage.<br>veuillez réessayer`);
+          toastr.error(`Erreur "${data}", <br>xxx Une erreur est survenue lors du blocage.<br>veuillez réessayer`);
           working = false;
         }
       }
@@ -334,10 +334,10 @@ function task_manger() {
 
     $.post(
       "/Taskmanagement/TaskFreigeben",
-      {
-        tourId: tourID,
-        isWeTour: iswetour,
-      },
+        {
+          'tourId': parseInt(tourID),
+          'isWeTour': iswetour
+        },
       function (data) {
         if (data === true) {
           window.location.reload();
